@@ -50,6 +50,8 @@ export const Login: React.FC = () => {
             navigate('/my-incidents');
           } else if (data.user.role === 'ACTION_OWNER') {
             navigate('/action-owner');
+          } else if (data.user.role === 'ADMIN') {
+            navigate('/admin');
           } else {
             navigate('/login');
           }

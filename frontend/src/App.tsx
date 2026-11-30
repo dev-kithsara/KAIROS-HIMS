@@ -1,5 +1,5 @@
 // frontend/src/App.tsx
-
+import AdminWorkspacePage from './features/admin/pages/AdminWorkspacePage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
@@ -56,8 +56,9 @@ const HomeRoute = () => {
     case 'STAFF':
       return <MyIncidentsPage />;
     case 'MANAGER':
-    case 'ADMIN':
       return <ManagerDashboard />;
+    case 'ADMIN':
+      return <AdminWorkspacePage />;
     default:
       return <MyIncidentsPage />;
   }
@@ -115,6 +116,9 @@ function App() {
                 <Route path="/incidents" element={<IncidentsList />} />
                 <Route path="/team" element={<ManagerTeam />} />
                 <Route path="/analytics" element={<ManagerAnalytics />} />
+              </Route>
+              <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+                <Route path="/admin" element={<AdminWorkspacePage />} />
               </Route>
             </Route>
           </Route>
