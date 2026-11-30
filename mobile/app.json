@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "KAIROS HIMS",
+    "slug": "kairos-mobile",
+    "version": "1.0.0",
+    "scheme": "kairos",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#EDEEF3",
+    "splash": {
+      "backgroundColor": "#1E2B5E"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1E2B5E"
+      }
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
