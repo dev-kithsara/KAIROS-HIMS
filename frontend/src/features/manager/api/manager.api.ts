@@ -287,11 +287,51 @@ export interface TopCategoryItem {
   count: number;
 }
 
+// Analytics widgets: Incident Frequency Trends, Time to Resolution, Root Cause Distribution
+export interface AnalyticsTrendPoint {
+  period: string; // "2026-10" for a month, "2026-10-19" (the Monday) for a week
+  label: string; // short axis text, e.g. "Oct 26" or "19 Oct"
+  count: number;
+}
+
+export interface AnalyticsResolutionBySeverity {
+  severity: string;
+  count: number;
+  avgDays: number;
+  medianDays: number;
+}
+
+export interface AnalyticsSlowIncident {
+  id: number;
+  title: string;
+  severity: string;
+  days: number;
+}
+
+export interface AnalyticsRootCauseItem {
+  category: string;
+  count: number;
+}
+
 export interface ManagerAnalyticsData {
   summary: ManagerAnalyticsSummary;
   workflowStages: WorkflowStageItem[];
   severityProfile: SeverityProfileItem[];
   topCategories: TopCategoryItem[];
+  // The three widgets below are optional so an older backend does not break the page
+  incidentTrend?: { monthly: AnalyticsTrendPoint[]; weekly: AnalyticsTrendPoint[] };
+  resolutionTime?: {
+    closedCount: number;
+    measuredCount: number;
+    missingClosureDateCount: number;
+    bySeverity: AnalyticsResolutionBySeverity[];
+    slowest: AnalyticsSlowIncident[];
+  };
+  rootCauses?: {
+    items: AnalyticsRootCauseItem[];
+    recordedCount: number; // incidents that have a root cause category
+    investigatedCount: number; // incidents that reached investigation or later
+  };
 }
 
 export interface DepartmentTeamResponse {

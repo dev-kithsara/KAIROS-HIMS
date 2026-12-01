@@ -30,3 +30,9 @@ Settings: `AI_SERVICE_URL` (default `http://localhost:8001`) and `AI_SERVICE_TIM
   - Always HTTP 200. Success: `{ success: true, data: { available: true, query, results: [{ lesson, category, department, matchPercent }] } }`. `results` can be empty.
   - If the ML service is down or returns something unexpected: `{ success: true, data: { available: false, reason, message } }`.
   - The id and title of the incident a lesson came from are deliberately not returned.
+
+## Manager Analytics
+- `GET /api/manager/analytics` - Analytics for the manager's own department. Besides `summary`, `workflowStages`, `severityProfile` and `topCategories`, it returns three widget blocks:
+  - `incidentTrend`: `{ monthly, weekly }`, each a list of `{ period, label, count }`. The last 12 months and the last 12 weeks (Monday start), empty periods are 0, dates grouped in UTC, counted by report date.
+  - `resolutionTime`: `{ closedCount, bySeverity: [{ severity, count, avgDays, medianDays }], slowest: [{ id, title, severity, days }] }`. Days from report to closure, closed incidents only. `slowest` has up to 5 entries.
+  - `rootCauses`: `{ items: [{ category, count }], recordedCount, investigatedCount }`. `items` is the top 8, biggest first. `investigatedCount` counts incidents that reached investigation or later.

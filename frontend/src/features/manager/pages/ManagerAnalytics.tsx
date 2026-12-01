@@ -3,6 +3,7 @@
 import React, { Component, type ErrorInfo, type ReactNode, useState, useEffect } from 'react';
 import { managerApi } from '../api/manager.api';
 import type { ManagerAnalyticsData } from '../api/manager.api';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   AlertOctagon,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   AlertTriangle,
   FolderKanban,
+  Layers,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -25,6 +27,9 @@ import {
   Cell,
   PieChart,
   Pie,
+  LineChart,
+  Line,
+  CartesianGrid,
 } from 'recharts';
 
 // ── In-Component Error Boundary ───────────────────────────────────────────
@@ -78,6 +83,7 @@ export const ManagerAnalytics: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isError, setIsError] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [trendView, setTrendView] = useState<'monthly' | 'weekly'>('monthly');
 
   const fetchAnalytics = async () => {
     try {
@@ -170,6 +176,24 @@ export const ManagerAnalytics: React.FC = () => {
     count: item.count,
   }));
 
+  // Incident Frequency Trends
+  const trend = data.incidentTrend;
+  const trendPoints = trend ? trend[trendView] : [];
+  const trendNow = trendPoints.length > 0 ? trendPoints[trendPoints.length - 1] : null;
+  const trendPrevious = trendPoints.length > 1 ? trendPoints[trendPoints.length - 2] : null;
+  const trendHasData = trendPoints.some((point) => point.count > 0);
+  const trendUnit = trendView === 'monthly' ? 'month' : 'week';
+
+  // Time to Resolution
+  const resolution = data.resolutionTime;
+  const resolutionChartData = (resolution?.bySeverity ?? []).map((item) => ({
+    name: item.severity,
+    avgDays: item.avgDays,
+  }));
+
+  // Root Cause Distribution
+  const rootCauses = data.rootCauses;
+
   return (
     <AnalyticsErrorBoundary>
       <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
@@ -245,6 +269,84 @@ export const ManagerAnalytics: React.FC = () => {
             <p className="text-[11px] text-slate-500 mt-1">Average incident lifecycle</p>
           </div>
         </div>
+
+        {/* ── Incident Frequency Trends ────────────────────────────────────── */}
+        {trend && (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-indigo-600" /> Incident Frequency Trends
+              </h3>
+              <div
+                role="group"
+                aria-label="Trend period"
+                className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+              >
+                {(['monthly', 'weekly'] as const).map((view) => (
+                  <button
+                    key={view}
+                    type="button"
+                    onClick={() => setTrendView(view)}
+                    aria-pressed={trendView === view}
+                    className={`px-3 py-1 text-[11px] font-semibold rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      trendView === view
+                        ? 'bg-white text-indigo-600 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {view === 'monthly' ? 'Monthly' : 'Weekly'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {trendNow && trendPrevious && (
+              <p className="text-xs text-slate-600">
+                <span className="font-bold text-slate-900">{trendNow.count}</span> reported this {trendUnit} so
+                far, {trendPrevious.count} last {trendUnit}.
+              </p>
+            )}
+
+            {!trendHasData ? (
+              <div className="h-64 flex items-center justify-center text-xs text-slate-400">
+                No incidents were reported in this period.
+              </div>
+            ) : (
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trendPoints} margin={{ top: 10, right: 16, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
+                    <Tooltip
+                      labelFormatter={(label: any) => (trendView === 'weekly' ? `Week of ${label}` : label)}
+                      formatter={(val: any) => [`${val} incidents`, 'Reported']}
+                      contentStyle={{
+                        backgroundColor: '#0F172A',
+                        borderRadius: '8px',
+                        border: 'none',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="count"
+                      stroke="#4F46E5"
+                      strokeWidth={2}
+                      dot={{ r: 3, fill: '#4F46E5' }}
+                      activeDot={{ r: 5 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── Charts Grid ──────────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -371,6 +473,175 @@ export const ManagerAnalytics: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* ── Time to Resolution + Root Cause Distribution ─────────────────── */}
+        {(resolution || rootCauses) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {resolution && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-indigo-600" /> Time to Resolution
+                  </h3>
+                  <span className="text-xs text-slate-400">Closed incidents</span>
+                </div>
+
+                {resolution.closedCount === 0 ? (
+                  <div className="h-48 flex items-center justify-center text-center text-xs text-slate-400">
+                    No closed incidents yet. Resolution times appear once incidents are closed.
+                  </div>
+                ) : resolution.measuredCount === 0 ? (
+                  <div className="h-48 flex items-center justify-center text-center text-xs text-slate-400">
+                    {resolution.closedCount} closed{' '}
+                    {resolution.closedCount === 1 ? 'incident has' : 'incidents have'} no recorded closure date,
+                    so resolution times cannot be calculated.
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-600">
+                      Average days from report to closure, based on{' '}
+                      <span className="font-bold text-slate-900">{resolution.measuredCount}</span> closed{' '}
+                      {resolution.measuredCount === 1 ? 'incident' : 'incidents'} with a recorded closure date.
+                    </p>
+                    {resolution.missingClosureDateCount > 0 && (
+                      <p className="text-xs text-amber-700">
+                        {resolution.missingClosureDateCount} other closed{' '}
+                        {resolution.missingClosureDateCount === 1 ? 'incident has' : 'incidents have'} no recorded
+                        closure date and are excluded.
+                      </p>
+                    )}
+
+                    <div className="h-48 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={resolutionChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                          <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} />
+                          <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                          <Tooltip
+                            formatter={(val: any) => [`${val} days`, 'Average']}
+                            contentStyle={{
+                        backgroundColor: '#0F172A',
+                        borderRadius: '8px',
+                        border: 'none',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                      }}
+                          />
+                          <Bar dataKey="avgDays" radius={[4, 4, 0, 0]}>
+                            {resolutionChartData.map((entry, index) => (
+                              <Cell
+                                key={`ttr-cell-${index}`}
+                                fill={SEVERITY_COLORS[entry.name] || '#3B82F6'}
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-center">
+                      {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((sev) => {
+                        const row = resolution.bySeverity.find((s) => s.severity === sev);
+                        return (
+                          <div key={sev} className="p-2 rounded bg-slate-50 text-[11px]">
+                            <span className="font-semibold block" style={{ color: SEVERITY_COLORS[sev] }}>
+                              {sev}
+                            </span>
+                            <span className="text-sm font-bold text-slate-800">
+                              {row ? `${row.avgDays} d` : '-'}
+                            </span>
+                            <span className="block text-slate-500">
+                              {row ? `median ${row.medianDays} d` : 'none closed'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {resolution.slowest.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <p className="text-xs font-semibold text-slate-700 mb-1">Slowest to close</p>
+                        <ul className="divide-y divide-slate-100">
+                          {resolution.slowest.map((item) => (
+                            <li key={item.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                              <Link
+                                to={`/incidents/${item.id}`}
+                                className="font-medium text-indigo-600 hover:text-indigo-700 truncate"
+                              >
+                                {item.title}
+                              </Link>
+                              <span className="shrink-0 text-slate-600 tabular-nums">{item.days} days</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {rootCauses && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-indigo-600" /> Root Cause Distribution
+                  </h3>
+                  <span className="text-xs text-slate-400">From investigations</span>
+                </div>
+
+                {rootCauses.recordedCount === 0 ? (
+                  <div className="h-48 flex items-center justify-center text-center text-xs text-slate-400">
+                    No root causes recorded yet. They appear after investigators submit their findings.
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-600">
+                      <span className="font-bold text-slate-900">{rootCauses.recordedCount}</span> of{' '}
+                      {rootCauses.investigatedCount} investigated incidents have a root cause recorded.
+                    </p>
+
+                    <div
+                      className="w-full"
+                      style={{ height: Math.max(160, rootCauses.items.length * 36 + 24) }}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={rootCauses.items}
+                          layout="vertical"
+                          margin={{ top: 0, right: 28, left: 0, bottom: 0 }}
+                        >
+                          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
+                          <YAxis
+                            type="category"
+                            dataKey="category"
+                            width={140}
+                            tick={{ fontSize: 11, fill: '#64748B' }}
+                          />
+                          <Tooltip
+                            formatter={(val: any) => [`${val} incidents`, 'Root cause']}
+                            contentStyle={{
+                        backgroundColor: '#0F172A',
+                        borderRadius: '8px',
+                        border: 'none',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                      }}
+                          />
+                          <Bar
+                            dataKey="count"
+                            fill="#6366F1"
+                            radius={[0, 4, 4, 0]}
+                            label={{ position: 'right', fontSize: 11, fill: '#475569' }}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── Table: Top Clinical Incident Categories ──────────────────────── */}
         <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">

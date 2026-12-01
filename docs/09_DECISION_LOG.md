@@ -19,3 +19,7 @@
 ## 5. Lessons Learned Search Is Organisation-Wide, but Hides the Source Incident
 *   **Decision:** The "Lessons" menu searches lessons across all departments, and each result shows only the lesson text, its category and department, and a match percentage. The id and title of the source incident are removed in the backend (`lessons-library.service.ts`). The ML service returns each distinct lesson once.
 *   **Reason:** A lesson is written to be shared (Stage 4 "Lessons Dissemination"), but the incident behind it belongs to one department and may be sensitive. Many incidents record the same lesson, so repeating it would hide the other useful results.
+
+## 6. Analytics Widgets Are Plain Database Calculations
+*   **Decision:** Incident Frequency Trends, Time to Resolution and Root Cause Distribution are calculated in the backend from the database and added to the existing `GET /api/manager/analytics` response. The calculations live in `analytics-metrics.ts` as pure functions. The ML service is not involved.
+*   **Reason:** These widgets are counts, averages and groupings over structured data, so a query gives an exact answer and a model would only add uncertainty. Reusing the existing endpoint keeps the page to one request and keeps the department scoping in one place. Keeping the calculations free of database code makes the date edge cases (month and week boundaries) testable. The new response fields are optional on the frontend so an older backend does not break the page.

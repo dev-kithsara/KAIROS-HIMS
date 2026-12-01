@@ -5,6 +5,13 @@ import { AppError } from '../../shared/utils/AppError';
 import { riskPredictionService } from '../../shared/services/risk-prediction.service';
 import { buildRiskPanel, RISK_SELECT } from './risk-panel';
 import { lessonsLibraryService } from '../../shared/services/lessons-library.service';
+import {
+  buildMonthlyTrend,
+  buildWeeklyTrend,
+  buildResolutionTime,
+  buildRootCauseSummary,
+  getTrendStart,
+} from './analytics-metrics';
 
 export class ManagerService {
   /**
@@ -286,6 +293,9 @@ export class ManagerService {
    * Resilient Clinical Governance Analytics (Zero-Division Safe)
    */
   async getAnalytics(departmentId: number) {
+    const now = new Date();
+    const trendStart = getTrendStart(now); // one query covers both the monthly and the weekly trend
+
     const [
       totalCount,
       openCount,
@@ -295,14 +305,29 @@ export class ManagerService {
       byStatusRaw,
       bySeverityRaw,
       byCategoryRaw,
+      recentIncidents,
+      rootCauseRaw,
+      investigatedCount,
     ] = await Promise.all([
       prisma.incident.count({ where: { departmentId } }),
       prisma.incident.count({ where: { departmentId, status: 'OPEN' } }),
       prisma.incident.count({ where: { departmentId, severity: 'CRITICAL' } }),
       prisma.incident.count({ where: { departmentId, status: 'CLOSED' } }),
       prisma.incident.findMany({
-        where: { departmentId, status: 'CLOSED', closedAt: { not: null } },
-        select: { createdAt: true, closedAt: true },
+        where: { departmentId, status: 'CLOSED' },
+        select: {
+          id: true,
+          title: true,
+          severity: true,
+          createdAt: true,
+          closedAt: true,
+          auditLogs: {
+            where: { action: 'INCIDENT_CLOSED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+        },
       }),
       prisma.incident.groupBy({
         by: ['status'],
@@ -318,6 +343,24 @@ export class ManagerService {
         by: ['category'],
         where: { departmentId },
         _count: { category: true },
+      }),
+      // Incident Frequency Trends: only the report dates are needed
+      prisma.incident.findMany({
+        where: { departmentId, createdAt: { gte: trendStart } },
+        select: { createdAt: true },
+      }),
+      // Root Cause Distribution: investigators choose the category from a fixed list
+      prisma.incident.groupBy({
+        by: ['rootCauseCategory'],
+        where: { departmentId, rootCauseCategory: { not: null } },
+        _count: { rootCauseCategory: true },
+      }),
+      // Incidents that reached investigation or later (the ones that can have a root cause)
+      prisma.incident.count({
+        where: {
+          departmentId,
+          status: { in: ['INVESTIGATING', 'PENDING_ACTION', 'UNDER_REVIEW', 'CLOSED'] },
+        },
       }),
     ]);
 
@@ -356,6 +399,26 @@ export class ManagerService {
         }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 6),
+      // Incident Frequency Trends (last 12 months and last 12 weeks, empty periods are 0)
+      incidentTrend: {
+        monthly: buildMonthlyTrend(recentIncidents.map((item) => item.createdAt), now),
+        weekly: buildWeeklyTrend(recentIncidents.map((item) => item.createdAt), now),
+      },
+      // Time to Resolution (days from report to closure, closed incidents only)
+      resolutionTime: buildResolutionTime(
+        closedIncidents.map(({ auditLogs, ...incident }) => ({
+          ...incident,
+          closedAt: incident.closedAt ?? auditLogs[0]?.createdAt ?? null,
+        }))
+      ),
+      // Root Cause Distribution
+      rootCauses: buildRootCauseSummary(
+        rootCauseRaw.map((item) => ({
+          category: item.rootCauseCategory,
+          count: item._count.rootCauseCategory,
+        })),
+        investigatedCount
+      ),
     };
   }
 
