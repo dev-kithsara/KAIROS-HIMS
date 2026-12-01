@@ -13,7 +13,15 @@ export default function RootLayout() {
                     headerShown: false,
                     contentStyle: { backgroundColor: COLORS.background },
                 }}
-            />
+            >
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen
+                    name="incident/[id]"
+                    options={{
+                        animation: 'slide_from_right',
+                    }}
+                />
+            </Stack>
         </SafeAreaProvider>
     );
 }
