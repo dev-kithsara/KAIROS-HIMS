@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
     Activity,
     Building2,
@@ -9,9 +10,15 @@ import {
 } from 'lucide-react';
 
 import StatCard from './StatCard';
-import {mockDepartments, mockStats} from '../mock/adminMockData';
+import DepartmentSummaryDialog from './DepartmentSummaryDialog';
+import { mockDepartments, mockIncidents, mockStats } from '../mock/adminMockData';
 
-export default function OverviewTab() {
+interface OverviewTabProps {
+  onViewDepartmentIncidents: (department: string) => void;
+}
+
+export default function OverviewTab({ onViewDepartmentIncidents }: OverviewTabProps) {
+    const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
     const cards = [
         { label: 'Total Incidents', value: mockStats.totalIncidents, icon: CircleAlert },
         { label: 'Open' , value: mockStats.openIncidents, icon: Activity },
@@ -61,6 +68,8 @@ export default function OverviewTab() {
           {departmentsWithIncidents.map((dept) => (
             <button
               key={dept.id}
+              type="button"
+              onClick={() => setSelectedDepartment(dept.name)}
               className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-4 text-left hover:bg-slate-100"
             >
               <span className="font-semibold text-slate-800">{dept.name}</span>
@@ -74,6 +83,17 @@ export default function OverviewTab() {
           ))}
         </div>
       </section>
+      {selectedDepartment && (
+        <DepartmentSummaryDialog
+          department={selectedDepartment}
+          incidents={mockIncidents.filter((incident) => incident.department === selectedDepartment)}
+          onClose={() => setSelectedDepartment(null)}
+          onViewIncidents={() => {
+            onViewDepartmentIncidents(selectedDepartment);
+            setSelectedDepartment(null);
+          }}
+        />
+      )}
     </div>
   );
 

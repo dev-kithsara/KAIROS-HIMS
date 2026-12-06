@@ -11,6 +11,8 @@ import {
 import OverviewTab from '../components/OverviewTab';
 import UsersTab from '../components/UsersTab';
 import DepartmentsTab from '../components/DepartmentsTab';
+import IncidentsTab from '../components/IncidentsTab';
+import AuditLogTab from '../components/AuditLogTab';
 
 const TABS  = [
     { id: 'overview', label: 'Overview', icon: ChartColumn },
@@ -23,6 +25,12 @@ type TabId = (typeof TABS)[number]['id'];
 
 export default function AdminWorkspacePage() {
     const [activeTab, setActiveTab] = useState<TabId>('overview');
+    const [selectedDepartment, setSelectedDepartment] = useState('Pharmacy');
+
+    const showDepartmentIncidents = (department: string) => {
+        setSelectedDepartment(department);
+        setActiveTab('incidents');
+    };
 
     return (
         <div className="space-y-6">
@@ -60,21 +68,18 @@ export default function AdminWorkspacePage() {
                 </button>
             ))}
         </nav>
-        {activeTab === 'overview' && <OverviewTab />}
+        {activeTab === 'overview' && (
+            <OverviewTab onViewDepartmentIncidents={showDepartmentIncidents} />
+        )}
+        {activeTab === 'incidents' && (
+            <IncidentsTab
+                selectedDepartment={selectedDepartment}
+                onDepartmentChange={setSelectedDepartment}
+            />
+        )}
         {activeTab === 'users' && <UsersTab />}
         {activeTab === 'departments' && <DepartmentsTab />}
-        {(activeTab === 'incidents' || activeTab === 'audit') && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900">
-                    {activeTab === 'incidents' ? 'Incident oversight' : 'Audit log'}
-                </h2>
-                <p className="mt-2 text-sm text-slate-500">
-                    {activeTab === 'incidents'
-                        ? 'The Admin incident list is not connected yet.'
-                        : 'The Admin audit log view is not connected yet.'}
-                </p>
-            </section>
-        )}
+        {activeTab === 'audit' && <AuditLogTab />}
         </div>
 
     );
