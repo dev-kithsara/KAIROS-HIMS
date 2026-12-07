@@ -25,10 +25,10 @@ export const mockDepartments: Department[] = [
 ];
 
 export const mockUsers: AdminUser[] = [
-  { id: 1, name: 'Cardiology Demo Action Owner', email: 'demo.owner.1@hospital.test', role: 'Action Owner', department: 'Cardiology', isActive: true },
-  { id: 2, name: 'Cardiology Demo Investigator', email: 'demo.investigator.1@hospital.test', role: 'Investigator', department: 'Cardiology', isActive: true },
-  { id: 3, name: 'Cardiology Demo Manager', email: 'demo.manager.1@hospital.test', role: 'Department Manager', department: 'Cardiology', isActive: true },
-  { id: 4, name: 'Cardiology Demo Reporter', email: 'demo.staff.1@hospital.test', role: 'Staff Reporter', department: 'Cardiology', isActive: true },
+  { id: 1, name: 'Cardiology Demo Action Owner', email: 'demo.owner.1@hospital.test', role: 'ACTION_OWNER', departmentId: 1, department: 'Cardiology', isActive: true },
+  { id: 2, name: 'Cardiology Demo Investigator', email: 'demo.investigator.1@hospital.test', role: 'INVESTIGATOR', departmentId: 1, department: 'Cardiology', isActive: true },
+  { id: 3, name: 'Cardiology Demo Manager', email: 'demo.manager.1@hospital.test', role: 'MANAGER', departmentId: 1, department: 'Cardiology', isActive: true },
+  { id: 4, name: 'Cardiology Demo Reporter', email: 'demo.staff.1@hospital.test', role: 'STAFF', departmentId: 1, department: 'Cardiology', isActive: true },
 ];
 
 export const mockAuditLog: AuditLogEntry[] = [

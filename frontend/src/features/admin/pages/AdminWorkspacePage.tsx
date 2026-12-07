@@ -25,7 +25,7 @@ type TabId = (typeof TABS)[number]['id'];
 
 export default function AdminWorkspacePage() {
     const [activeTab, setActiveTab] = useState<TabId>('overview');
-    const [selectedDepartment, setSelectedDepartment] = useState('Pharmacy');
+    const [selectedDepartment, setSelectedDepartment] = useState('ALL');
 
     const showDepartmentIncidents = (department: string) => {
         setSelectedDepartment(department);

@@ -88,8 +88,8 @@ export class AdminService {
    * Register a new hospital department.
    */
   async createDepartment(name: string) {
-    const existing = await prisma.department.findUnique({
-      where: { name },
+    const existing = await prisma.department.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' } },
     });
 
     if (existing) {
@@ -98,6 +98,24 @@ export class AdminService {
 
     return await prisma.department.create({
       data: { name },
+    });
+  }
+
+  /**
+   * Fetch all hospital-wide incidents across every department for Admin oversight.
+   */
+  async getAllIncidents() {
+    return await prisma.incident.findMany({
+      select: {
+        id: true,
+        title: true,
+        severity: true,
+        status: true,
+        createdAt: true,
+        departmentId: true,
+        department: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
@@ -122,9 +140,14 @@ export class AdminService {
 
   /**
    * Enterprise Role Assignment:
-   * System Admin can change ANY user's role across any department.
+   * System Admin can change ANY other user's role across any department.
+   * Records an immutable UserAuditLog entry inside the same transaction.
    */
-  async updateUserRole(targetUserId: number, newRole: string) {
+  async updateUserRole(actorId: number, targetUserId: number, newRole: string) {
+    if (actorId === targetUserId) {
+      throw new AppError('System Administrators cannot modify their own role.', 400);
+    }
+
     const targetUser = await prisma.user.findUnique({
       where: { id: targetUserId },
     });
@@ -133,31 +156,87 @@ export class AdminService {
       throw new AppError('Target user does not exist in the hospital registry.', 404);
     }
 
-    return await prisma.user.update({
-      where: { id: targetUserId },
-      data: { role: newRole },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        departmentId: true,
-      },
+    return await prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
+        where: { id: targetUserId },
+        data: { role: newRole },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          departmentId: true,
+          department: { select: { id: true, name: true } },
+        },
+      });
+
+      await tx.userAuditLog.create({
+        data: {
+          userId: targetUserId,
+          actorId,
+          action: 'ROLE_DELEGATION_CHANGED',
+          oldRole: targetUser.role,
+          newRole,
+          details: JSON.stringify({
+            targetEmail: targetUser.email,
+            previousRole: targetUser.role,
+            assignedRole: newRole,
+          }),
+        },
+      });
+
+      return updatedUser;
     });
   }
 
   /**
-   * Retrieve hospital clinical governance audit logs.
+   * Retrieve unified hospital clinical governance and user access audit logs.
    */
-  async getAuditLogs(limit = 50) {
-    return await prisma.incidentAuditLog.findMany({
-      take: limit,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: { select: { id: true, name: true, role: true } },
-        incident: { select: { id: true, title: true, departmentId: true } },
-      },
-    });
+  async getAuditLogs(limit = 100) {
+    const [incidentLogs, userLogs] = await Promise.all([
+      prisma.incidentAuditLog.findMany({
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+          incident: { select: { id: true, title: true, departmentId: true } },
+        },
+      }),
+      prisma.userAuditLog.findMany({
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          actor: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, email: true } },
+        },
+      }),
+    ]);
+
+    const normalizedIncidentLogs = incidentLogs.map((log) => ({
+      id: `inc-${log.id}`,
+      timestamp: log.createdAt,
+      activity: log.action.replaceAll('_', ' '),
+      category: 'Incident Governance',
+      performedByName: log.user?.name ?? 'System',
+      performedByEmail: log.user?.email ?? 'system@kairos.local',
+      performedByRole: log.user?.role ?? 'SYSTEM',
+      target: log.incident ? `Incident #${log.incident.id}` : `Incident #${log.incidentId}`,
+    }));
+
+    const normalizedUserLogs = userLogs.map((log) => ({
+      id: `usr-${log.id}`,
+      timestamp: log.createdAt,
+      activity: `Role changed: ${log.oldRole} → ${log.newRole}`,
+      category: 'User Access',
+      performedByName: log.actor?.name ?? 'System Admin',
+      performedByEmail: log.actor?.email ?? 'admin@hospital.com',
+      performedByRole: log.actor?.role ?? 'ADMIN',
+      target: log.user ? `User #${log.user.id} (${log.user.name})` : `User #${log.userId}`,
+    }));
+
+    return [...normalizedIncidentLogs, ...normalizedUserLogs]
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, limit);
   }
 }
 

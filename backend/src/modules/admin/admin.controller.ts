@@ -2,6 +2,7 @@
 
 import { Request, Response } from 'express';
 import { catchAsync } from '../../shared/utils/catchAsync';
+import { AppError } from '../../shared/utils/AppError';
 import { adminService } from './admin.service';
 import { createDepartmentSchema, adminUpdateRoleSchema } from './admin.validator';
 
@@ -39,6 +40,15 @@ export const createDepartment = catchAsync(async (req: Request, res: Response) =
 });
 
 /**
+ * GET /api/admin/incidents
+ * Retrieves cross-department incidents across the entire hospital.
+ */
+export const getAdminIncidents = catchAsync(async (_req: Request, res: Response) => {
+  const data = await adminService.getAllIncidents();
+  return res.status(200).json({ success: true, data });
+});
+
+/**
  * GET /api/admin/users
  * Retrieves enterprise user directory.
  */
@@ -53,9 +63,14 @@ export const getAdminUsers = catchAsync(async (_req: Request, res: Response) => 
  */
 export const updateAdminUserRole = catchAsync(async (req: Request, res: Response) => {
   const targetUserId = parseInt(req.params.userId as string, 10);
-  const { role } = adminUpdateRoleSchema.parse(req.body);
+  if (Number.isNaN(targetUserId)) {
+    throw new AppError('Invalid user ID provided.', 400);
+  }
 
-  const updatedUser = await adminService.updateUserRole(targetUserId, role);
+  const { role } = adminUpdateRoleSchema.parse(req.body);
+  const actorId = req.user!.id;
+
+  const updatedUser = await adminService.updateUserRole(actorId, targetUserId, role);
 
   return res.status(200).json({
     success: true,

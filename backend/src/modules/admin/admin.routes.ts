@@ -6,6 +6,7 @@ import {
   getAdminDashboard,
   getAdminDepartments,
   createDepartment,
+  getAdminIncidents,
   getAdminUsers,
   updateAdminUserRole,
   getAdminAuditLogs,
@@ -23,6 +24,7 @@ router.use(authorizeRoles('ADMIN'));
 
 // Enterprise Executive Oversight
 router.get('/dashboard', getAdminDashboard);
+router.get('/incidents', getAdminIncidents);
 router.get('/audit-logs', getAdminAuditLogs);
 
 // Hospital Department Administration
