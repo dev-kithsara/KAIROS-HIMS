@@ -1,0 +1,4 @@
+// src/shared/api/config.ts
+export const API_BASE_URL =
+    process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ||
+    'http://localhost:5000/api';
