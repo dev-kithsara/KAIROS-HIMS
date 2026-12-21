@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useAuthStore } from '@/features/auth';
 import {
     AlertTriangle,
     ChevronRight,
@@ -59,6 +60,7 @@ const RECENT_PREVIEW: Array<{
 
 export default function HomeScreen() {
     const router = useRouter();
+    const user = useAuthStore((state) => state.user);
     // Temporary QA toggle so you can test the Offline Banner today before Part 5 NetInfo
     const [simulateOffline, setSimulateOffline] = useState(false);
 
@@ -68,8 +70,10 @@ export default function HomeScreen() {
             <View style={styles.header}>
                 <View style={styles.headerTextWrap}>
                     <Text style={styles.brandLabel}>KAIROS CLINICAL SAFETY</Text>
-                    <Text style={styles.greeting}>Hi, Kavindi Perera</Text>
-                    <Text style={styles.subGreeting}>Staff • Intensive Care Unit (Ward 04)</Text>
+                    <Text style={styles.greeting}>Hi, {user?.name ?? 'Staff Member'}</Text>
+                    <Text style={styles.subGreeting}>
+                        {user?.role ?? 'STAFF'} • {user?.email ?? 'KAIROS Clinical Portal'}
+                    </Text>
                 </View>
 
                 <Pressable
