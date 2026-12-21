@@ -16,6 +16,7 @@ export const apiClient = axios.create({
     timeout: 15000,
     headers: {
         Accept: 'application/json',
+        'Bypass-Tunnel-Reminder': 'true',
     },
 });
 

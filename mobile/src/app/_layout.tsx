@@ -4,7 +4,9 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth';
+import { queryClient } from '@/shared/api/queryClient';
 import { COLORS } from '@/shared/theme';
 
 export default function RootLayout() {
@@ -13,12 +15,10 @@ export default function RootLayout() {
     const router = useRouter();
     const rootNavigationState = useRootNavigationState();
 
-    // 1. Load saved JWT session from Expo SecureStore on startup
     useEffect(() => {
         void hydrate();
     }, [hydrate]);
 
-    // 2. Route Guard: Redirect based on auth state once navigator is mounted
     useEffect(() => {
         if (!isHydrated || !rootNavigationState?.key) return;
 
@@ -42,24 +42,26 @@ export default function RootLayout() {
     }
 
     return (
-        <SafeAreaProvider>
-            <StatusBar style="light" />
-            <Stack
-                screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: COLORS.background },
-                }}
-            >
-                <Stack.Screen name="(auth)" />
-                <Stack.Screen name="(tabs)" />
-                <Stack.Screen
-                    name="incident/[id]"
-                    options={{
-                        animation: 'slide_from_right',
+        <QueryClientProvider client={queryClient}>
+            <SafeAreaProvider>
+                <StatusBar style="light" />
+                <Stack
+                    screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: COLORS.background },
                     }}
-                />
-            </Stack>
-        </SafeAreaProvider>
+                >
+                    <Stack.Screen name="(auth)" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen
+                        name="incident/[id]"
+                        options={{
+                            animation: 'slide_from_right',
+                        }}
+                    />
+                </Stack>
+            </SafeAreaProvider>
+        </QueryClientProvider>
     );
 }
 
