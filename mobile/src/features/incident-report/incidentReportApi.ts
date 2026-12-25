@@ -25,6 +25,10 @@ export async function submitIncidentReport(
     formData.append('departmentId', String(payload.departmentId));
     formData.append('occurredAt', payload.occurredAt);
 
+    if (payload.clientSubmissionId) {
+        formData.append('clientSubmissionId', payload.clientSubmissionId);
+    }
+
     for (const file of payload.files) {
         formData.append('evidence', {
             uri: file.uri,
@@ -33,11 +37,19 @@ export async function submitIncidentReport(
         } as unknown as Blob);
     }
 
+    const headers: Record<string, string> = {
+        'Content-Type': 'multipart/form-data',
+    };
+
+    if (payload.clientSubmissionId) {
+        headers['X-Idempotency-Key'] = payload.clientSubmissionId;
+    }
+
     const response = await apiClient.post<CreateIncidentApiResponse>(
         '/incidents',
         formData,
         {
-            headers: { 'Content-Type': 'multipart/form-data' },
+            headers,
             transformRequest: (data) => data,
             timeout: 30000,
         }
