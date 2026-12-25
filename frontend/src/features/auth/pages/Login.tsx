@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLogin } from '../hooks/useAuth';
 import { useAuthContext } from '../context/AuthContext';
 import logoImage from '../../../assets/logo.jpeg';
+import { Eye, EyeOff } from 'lucide-react';
 
 // ── KAIROS Blue Palette ───────────────────────────────────────────────────
 const NAVY = '#1E2B5E';
@@ -23,6 +24,7 @@ export const Login: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [emailFocus, setEmailFocus] = useState(false);
   const [passwordFocus, setPasswordFocus] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
   const loginMutation = useLogin();
@@ -162,23 +164,35 @@ export const Login: React.FC = () => {
             <label htmlFor="login-password" className="block text-sm font-semibold mb-1.5" style={{ color: TEXT }}>
               Password
             </label>
-            <input
-              id="login-password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onFocus={() => setPasswordFocus(true)}
-              onBlur={() => setPasswordFocus(false)}
-              placeholder="••••••••"
-              className="w-full rounded-xl px-4 py-2.5 text-sm outline-none transition-all"
-              style={{
-                backgroundColor: passwordFocus ? '#FFFFFF' : '#F1F3F8',
-                border: `1.5px solid ${passwordFocus ? ROYAL : BORDER}`,
-                color: TEXT,
-                boxShadow: passwordFocus ? `0 0 0 3px #EBF0FA` : 'none',
-              }}
-            />
+
+            <div className="relative">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onFocus={() => setPasswordFocus(true)}
+                onBlur={() => setPasswordFocus(false)}
+                placeholder="••••••••"
+                className="w-full rounded-xl pl-4 pr-11 py-2.5 text-sm outline-none transition-all"
+                style={{
+                  backgroundColor: passwordFocus ? '#FFFFFF' : '#F1F3F8',
+                  border: `1.5px solid ${passwordFocus ? ROYAL : BORDER}`,
+                  color: TEXT,
+                  boxShadow: passwordFocus ? `0 0 0 3px #EBF0FA` : 'none',
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 right-0 flex items-center px-3"
+                style={{ color: MUTED }}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           {/* Submit Button */}
