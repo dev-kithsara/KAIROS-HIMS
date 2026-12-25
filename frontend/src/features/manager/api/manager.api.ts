@@ -272,26 +272,93 @@ export interface ManagerAnalyticsSummary {
   avgResolutionDays: number;
 }
 
-export interface WorkflowStageItem {
-  stage: IncidentStatus;
+// Analytics widgets: Incident Frequency Trends, Time to Resolution, Root Cause Distribution
+export interface AnalyticsTrendPoint {
+  period: string; // "2026-10" for a month, "2026-10-19" (the Monday) for a week
+  label: string; // short axis text, e.g. "Oct 26" or "19 Oct"
   count: number;
 }
 
-export interface SeverityProfileItem {
-  severity: Severity;
+export interface AnalyticsResolutionBySeverity {
+  severity: string;
   count: number;
+  avgDays: number;
+  medianDays: number;
 }
 
-export interface TopCategoryItem {
+export interface AnalyticsSlowIncident {
+  id: number;
+  title: string;
+  severity: string;
+  days: number;
+}
+
+export interface AnalyticsRootCauseItem {
   category: string;
   count: number;
 }
 
+export interface AnalyticsOpenAgeingItem {
+  id: number;
+  title: string;
+  severity: string;
+  status: string;
+  ageDays: number; // days open since the incident was reported
+  slaDays: number; // target days to resolve for this severity
+  band: 'ON_TRACK' | 'DUE_SOON' | 'OVERDUE';
+}
+
+export interface AnalyticsControlAttention {
+  id: number;
+  incidentId: number;
+  incidentTitle: string;
+  controlType: string;
+  effectiveness: 'INEFFECTIVE' | 'PARTIALLY_EFFECTIVE';
+  failureReason: string | null;
+  requiredImprovement: string | null;
+}
+
+export interface AnalyticsSeverityChange {
+  incidentId: number;
+  title: string;
+  from: string;
+  to: string;
+  date: string; // ISO timestamp
+}
+
 export interface ManagerAnalyticsData {
   summary: ManagerAnalyticsSummary;
-  workflowStages: WorkflowStageItem[];
-  severityProfile: SeverityProfileItem[];
-  topCategories: TopCategoryItem[];
+  // The widgets below are optional so an older backend does not break the page
+  incidentTrend?: { monthly: AnalyticsTrendPoint[]; weekly: AnalyticsTrendPoint[] };
+  resolutionTime?: {
+    closedCount: number;
+    bySeverity: AnalyticsResolutionBySeverity[];
+    slowest: AnalyticsSlowIncident[];
+  };
+  rootCauses?: {
+    items: AnalyticsRootCauseItem[];
+    recordedCount: number; // incidents that have a root cause category
+    investigatedCount: number; // incidents that reached investigation or later
+  };
+  openAgeing?: {
+    openCount: number;
+    counts: { onTrack: number; dueSoon: number; overdue: number };
+    slaDays: Record<string, number>; // target days per severity
+    oldest: AnalyticsOpenAgeingItem[]; // the most overdue first
+  };
+  controlEffectiveness?: {
+    total: number; // control records, not incidents
+    counts: { effective: number; partiallyEffective: number; ineffective: number };
+    needsAttention: AnalyticsControlAttention[];
+  };
+  severityCorrections?: {
+    reviewedCount: number;
+    changedCount: number;
+    raised: number; // rated too low at first
+    lowered: number; // rated too high at first
+    keptFirstRatingPercent: number | null;
+    recent: AnalyticsSeverityChange[];
+  };
 }
 
 export interface DepartmentTeamResponse {
@@ -450,11 +517,11 @@ export const managerApi = {
     return response.data.data;
   },
 
- // Delegate Role to Team Member with optional force override
+  // Delegate Role to Team Member with optional confirmed workload override
   updateTeamRole: async (
-    userId: number, 
+    userId: number,
     role: 'STAFF' | 'INVESTIGATOR' | 'ACTION_OWNER',
-    force: boolean = false,
+    force = false,
     reason?: string
   ) => {
     const response = await apiClient.patch<{

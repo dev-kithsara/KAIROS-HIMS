@@ -5,6 +5,16 @@ import { AppError } from '../../shared/utils/AppError';
 import { riskPredictionService } from '../../shared/services/risk-prediction.service';
 import { buildRiskPanel, RISK_SELECT } from './risk-panel';
 import { lessonsLibraryService } from '../../shared/services/lessons-library.service';
+import {
+  buildMonthlyTrend,
+  buildWeeklyTrend,
+  buildResolutionTime,
+  buildRootCauseSummary,
+  buildOpenAgeing,
+  buildControlEffectiveness,
+  buildSeverityCorrections,
+  getTrendStart,
+} from './analytics-metrics';
 
 export class ManagerService {
   /**
@@ -286,15 +296,23 @@ export class ManagerService {
    * Resilient Clinical Governance Analytics (Zero-Division Safe)
    */
   async getAnalytics(departmentId: number) {
+    const now = new Date();
+    const trendStart = getTrendStart(now); // one query covers both the monthly and the weekly trend
+
     const [
       totalCount,
       openCount,
       criticalCount,
       closedCount,
       closedIncidents,
-      byStatusRaw,
-      bySeverityRaw,
-      byCategoryRaw,
+      recentIncidents,
+      rootCauseRaw,
+      investigatedCount,
+      openIncidents,
+      controlGroups,
+      attentionControls,
+      correctionLogs,
+      notOpenCount,
     ] = await Promise.all([
       prisma.incident.count({ where: { departmentId } }),
       prisma.incident.count({ where: { departmentId, status: 'OPEN' } }),
@@ -302,23 +320,69 @@ export class ManagerService {
       prisma.incident.count({ where: { departmentId, status: 'CLOSED' } }),
       prisma.incident.findMany({
         where: { departmentId, status: 'CLOSED', closedAt: { not: null } },
-        select: { createdAt: true, closedAt: true },
+        select: { id: true, title: true, severity: true, createdAt: true, closedAt: true },
       }),
+      // Incident Frequency Trends: only the report dates are needed
+      prisma.incident.findMany({
+        where: { departmentId, createdAt: { gte: trendStart } },
+        select: { createdAt: true },
+      }),
+      // Root Cause Distribution: investigators choose the category from a fixed list
       prisma.incident.groupBy({
-        by: ['status'],
-        where: { departmentId },
-        _count: { status: true },
+        by: ['rootCauseCategory'],
+        where: { departmentId, rootCauseCategory: { not: null } },
+        _count: { rootCauseCategory: true },
       }),
-      prisma.incident.groupBy({
-        by: ['severity'],
-        where: { departmentId },
-        _count: { severity: true },
+      // Incidents that reached investigation or later (the ones that can have a root cause)
+      prisma.incident.count({
+        where: {
+          departmentId,
+          status: { in: ['INVESTIGATING', 'PENDING_ACTION', 'UNDER_REVIEW', 'CLOSED'] },
+        },
       }),
-      prisma.incident.groupBy({
-        by: ['category'],
-        where: { departmentId },
-        _count: { category: true },
+      // Open Incidents Ageing: everything that is not finished (closed or rejected)
+      prisma.incident.findMany({
+        where: { departmentId, status: { notIn: ['CLOSED', 'REJECTED'] } },
+        select: { id: true, title: true, severity: true, status: true, createdAt: true },
       }),
+      // Control Effectiveness: how many controls of each rating
+      prisma.incidentControl.groupBy({
+        by: ['effectiveness'],
+        where: { incident: { departmentId } },
+        _count: { effectiveness: true },
+      }),
+      // ...and the controls that did not fully work. Ordered so the ineffective ones come first
+      // (enum order: EFFECTIVE, PARTIALLY_EFFECTIVE, INEFFECTIVE), then newest first.
+      prisma.incidentControl.findMany({
+        where: {
+          incident: { departmentId },
+          effectiveness: { in: ['INEFFECTIVE', 'PARTIALLY_EFFECTIVE'] },
+        },
+        orderBy: [{ effectiveness: 'desc' }, { createdAt: 'desc' }],
+        take: 10,
+        select: {
+          id: true,
+          incidentId: true,
+          controlType: true,
+          effectiveness: true,
+          failureReason: true,
+          requiredImprovement: true,
+          createdAt: true,
+          incident: { select: { title: true } },
+        },
+      }),
+      // Severity Corrections: every manager correction (only some of them change the severity)
+      prisma.incidentAuditLog.findMany({
+        where: { action: 'RECORD_CORRECTED', incident: { departmentId } },
+        select: {
+          incidentId: true,
+          changes: true,
+          createdAt: true,
+          incident: { select: { title: true, status: true } },
+        },
+      }),
+      // Incidents that are past the first review step
+      prisma.incident.count({ where: { departmentId, status: { not: 'OPEN' } } }),
     ]);
 
     // Calculate Average Resolution Time in Days (resilient fallback to 0)
@@ -341,21 +405,51 @@ export class ManagerService {
         closedResolved: closedCount,
         avgResolutionDays,
       },
-      workflowStages: byStatusRaw.map((item) => ({
-        stage: item.status,
-        count: item._count.status,
-      })),
-      severityProfile: bySeverityRaw.map((item) => ({
-        severity: item.severity,
-        count: item._count.severity,
-      })),
-      topCategories: byCategoryRaw
-        .map((item) => ({
-          category: item.category,
-          count: item._count.category,
+      // Incident Frequency Trends (last 12 months and last 12 weeks, empty periods are 0)
+      incidentTrend: {
+        monthly: buildMonthlyTrend(recentIncidents.map((item) => item.createdAt), now),
+        weekly: buildWeeklyTrend(recentIncidents.map((item) => item.createdAt), now),
+      },
+      // Time to Resolution (days from report to closure, closed incidents only)
+      resolutionTime: buildResolutionTime(closedIncidents),
+      // Root Cause Distribution
+      rootCauses: buildRootCauseSummary(
+        rootCauseRaw.map((item) => ({
+          category: item.rootCauseCategory,
+          count: item._count.rootCauseCategory,
+        })),
+        investigatedCount
+      ),
+      // Open Incidents Ageing (days open since reported, against a target per severity)
+      openAgeing: buildOpenAgeing(openIncidents, now),
+      // Control Effectiveness (control records, not incidents)
+      controlEffectiveness: buildControlEffectiveness(
+        controlGroups.map((item) => ({
+          effectiveness: item.effectiveness,
+          count: item._count.effectiveness,
+        })),
+        attentionControls.map((item) => ({
+          id: item.id,
+          incidentId: item.incidentId,
+          incidentTitle: item.incident.title,
+          controlType: item.controlType,
+          effectiveness: item.effectiveness,
+          failureReason: item.failureReason,
+          requiredImprovement: item.requiredImprovement,
+          createdAt: item.createdAt,
         }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6),
+      ),
+      // Severity Corrections (how often the first severity rating had to be changed at review)
+      severityCorrections: buildSeverityCorrections(
+        correctionLogs.map((item) => ({
+          incidentId: item.incidentId,
+          incidentTitle: item.incident.title,
+          incidentStatus: item.incident.status,
+          changes: item.changes,
+          createdAt: item.createdAt,
+        })),
+        notOpenCount
+      ),
     };
   }
 
@@ -392,16 +486,15 @@ export class ManagerService {
   }
 
   /**
-   * Delegate/Update Department Staff Role with Healthcare Compliance Audit Trail 
-   * and Active Duty Guard to prevent orphaned investigations and unclosed CAPAs.
+   * Delegate/Update Department Staff Role with workload protection and audit logging.
    */
   async updateTeamRole(
     departmentId: number,
-    targetUserId: number, 
+    targetUserId: number,
     newRole: string,
-    actorUserId?: number, 
+    actorUserId?: number,
     reason?: string,
-    force: boolean = false
+    force = false
   ) {
     const user = await prisma.user.findFirst({
       where: { id: targetUserId, departmentId },
@@ -415,12 +508,9 @@ export class ManagerService {
       throw new AppError('Administrative users cannot be re-delegated by departmental managers.', 403);
     }
 
-     const previousRole = user.role;
-
-      // ------------------------------------------------------------------
-    // Active Duty Guard: Prevent or guard demoting an active Investigator
-    // ------------------------------------------------------------------
+    const previousRole = user.role;
     let activeDutyWarning: string | null = null;
+
     if (previousRole === 'INVESTIGATOR' && newRole !== 'INVESTIGATOR') {
       const activeInvestigationsCount = await prisma.incident.count({
         where: {
@@ -439,9 +529,7 @@ export class ManagerService {
         activeDutyWarning = `Investigator demoted with ${activeInvestigationsCount} active unclosed investigations remaining (Manager Override).`;
       }
     }
-    // ------------------------------------------------------------------
-    // Active Duty Guard: Prevent or guard demoting an active Action Owner
-    // ------------------------------------------------------------------
+
     if (previousRole === 'ACTION_OWNER' && newRole !== 'ACTION_OWNER') {
       const activeCapasCount = await prisma.capaAction.count({
         where: {
@@ -460,14 +548,12 @@ export class ManagerService {
       }
     }
 
-    // Execute User Role update
     const updatedUser = await prisma.user.update({
       where: { id: targetUserId },
       data: { role: newRole },
       select: { id: true, name: true, email: true, role: true },
     });
 
-    // Healthcare Compliance: Record immutable audit trail of role change
     if (actorUserId && previousRole !== newRole) {
       await prisma.userAuditLog.create({
         data: {
@@ -475,7 +561,7 @@ export class ManagerService {
           actorId: actorUserId,
           action: 'ROLE_DELEGATION_CHANGED',
           oldRole: previousRole,
-          newRole: newRole,
+          newRole,
           reason: reason || activeDutyWarning || 'Departmental governance role reassignment',
           details: JSON.stringify({
             targetUserName: user.name,

@@ -72,11 +72,10 @@ export const ManagerTeam: React.FC = () => {
 
     try {
       setUpdatingUserId(userId);
-      // Pass force: true and rationale to allow confirmed manager reassignment
       await managerApi.updateTeamRole(
-        userId, 
-        newRole, 
-        true, 
+        userId,
+        newRole,
+        true,
         'Reassigned by Department Manager via Confirmation Modal'
       );
       toast.success(`Role successfully updated to ${newRole.replace('_', ' ')}.`);
